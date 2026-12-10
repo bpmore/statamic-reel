@@ -138,6 +138,28 @@ it('writes the edited captions back to the asset, through the serializer', funct
     expect($written)->toBe(str_replace('Welcome back to the clinic.', 'Welcome back to the clinic, again.', captions('complex.vtt')));
 });
 
+it('reports a storage write failure and keeps the existing captions', function () {
+    mediaFile('clips/talk.mp4');
+    mediaFile('clips/talk.vtt', captions('complex.vtt'));
+
+    $route = ['id' => 'media::clips/talk.mp4'];
+    $document = $this->getJson(cp_route('utilities.reel.captions.show', $route))->assertOk()->json('document');
+    $document['blocks'][3]['text'] = 'Edited captions.';
+
+    $original = Storage::disk('media');
+    $disk = Mockery::mock($original);
+    $disk->shouldReceive('put')->andReturnUsing($original->put(...))->byDefault();
+    $disk->shouldReceive('put')->once()->with('clips/talk.vtt', Mockery::type('string'))->andReturnFalse();
+    Storage::set('media', $disk);
+
+    $this->withoutExceptionHandling();
+    $this->postJson(cp_route('utilities.reel.captions.store', $route), ['document' => $document])
+        ->assertInternalServerError()
+        ->assertJsonPath('message', 'Could not write the caption file. Check that the asset storage is writable, then try again.');
+
+    expect($disk->get('clips/talk.vtt'))->toBe(captions('complex.vtt'));
+});
+
 it('saves a file with a STYLE block after the first cue and keeps the block where it was', function () {
     $vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n\nSTYLE\n::cue { color: red }\n\n00:00:03.000 --> 00:00:04.000\nThere\n";
     mediaFile('clips/talk.mp4');

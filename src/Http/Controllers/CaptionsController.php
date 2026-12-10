@@ -113,7 +113,10 @@ class CaptionsController extends CpController
         }
 
         $asset = $track->asset;
-        $asset->disk()->put($asset->path(), $vtt);
+        if ($asset->disk()->put($asset->path(), $vtt) === false) {
+            return response()->json(['message' => 'Could not write the caption file. Check that the asset storage is writable, then try again.'], 500);
+        }
+
         $asset->save();
 
         return response()->json([
